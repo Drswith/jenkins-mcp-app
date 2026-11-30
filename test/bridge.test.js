@@ -140,7 +140,7 @@ test("stdio MCP bridge reads and schedules through Jenkins API", async () => {
       res.setHeader("Content-Type", "application/json");
       res.end(JSON.stringify({ number: 42, result: "FAILURE", duration: 140000 }));
     } else if (req.url === "/jenkins/job/folder/job/build%20main/42/consoleText") {
-      res.end("intro\n\nERROR DB_PASSWORD=hunter22\nend");
+      res.end("intro\n\nERROR DB_PASSWORD=hunter22\nend\n[Pipeline] End of Pipeline\nERROR: script returned exit code 1\nFinished: FAILURE\n");
     } else if (req.url.startsWith("/jenkins/job/folder/job/build%20main/api/json?tree=") && decodeURIComponent(req.url).includes("builds[number,result")) {
       res.setHeader("Content-Type", "application/json");
       res.end(JSON.stringify({builds:[{number:42,result:"FAILURE",changeSet:{items:[{commitId:"abc",msg:"fix",author:{fullName:"Ada"}}]}},{number:41,result:"SUCCESS"}]}));
@@ -267,7 +267,14 @@ test("stdio MCP bridge reads and schedules through Jenkins API", async () => {
     const evidence = await client.callTool({name:"uiGetBuildEvidence",arguments:{jobFullName:"folder/build main",buildNumber:42}});
     assert.equal(evidence.structuredContent.changes.baselineBuildNumber,41);
     assert.equal(evidence.structuredContent.log.lines[1].number,3);
+    assert.ok(evidence.structuredContent.log.groups[0].lines.some(line => line.number === 3));
+    assert.ok(!evidence.structuredContent.log.lines.some(line => /script returned/.test(line.text)));
     assert.ok(!JSON.stringify(evidence).includes("hunter22"));
+    await client.callTool({name:"updateJenkinsSettings",arguments:{set:{evidenceLines:1}}});
+    const shortSummary = await client.callTool({name:"uiGetBuildEvidence",arguments:{jobFullName:"folder/build main",buildNumber:42}});
+    assert.equal(shortSummary.structuredContent.log.lines.length,1);
+    assert.ok(shortSummary.structuredContent.log.groups[0].lines.length > 1, "expanded context must not inherit the compact line limit");
+    assert.ok(!JSON.stringify(shortSummary).includes("hunter22"));
     const expandedBuildCard = await client.callTool({ name: "showJenkinsBuildCard", arguments: { jobFullName: "folder/build main", buildNumber: 42, autoExpand: true } });
     assert.equal(expandedBuildCard._meta.card.autoExpand, true);
     const queueCard = await client.callTool({ name: "showJenkinsQueueCard", arguments: { jobFullName: "folder/build main", queueId: 7 } });

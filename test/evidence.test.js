@@ -11,6 +11,58 @@ test("log snippets preserve original line numbers and blank lines", () => {
   assert.equal(logEvidence("a\nb\nc", 1).lines[0].number, 3);
   assert.equal(logEvidence("", 3).lines.length, 0);
 });
+test("real failures survive Jenkins cleanup and generic exit-code summaries", () => {
+  const lines = Array.from({ length: 322 }, (_, i) => `output ${i + 1}`);
+  lines[5] = " > git rev-parse --is-inside-work-tree # timeout=10";
+  lines[7] = "Timeout set to expire in 5 min";
+  lines[9] = "+ echo ERROR_LABEL=example";
+  lines[57] = "Error response from daemon: login failed with status: 503 Service Unavailable";
+  lines[269] = "unauthorized: unauthorized to access repository, action: push";
+  lines[307] = 'level=fatal msg="Bad response statusCode [503]. Status [503 Service Unavailable]"';
+  lines[308] = lines[307];
+  lines[319] = "[Pipeline] End of Pipeline";
+  lines[320] = "ERROR: script returned exit code 1";
+  lines[321] = "Finished: FAILURE";
+  const evidence = logEvidence(lines.join("\r\n") + "\r\n", 3);
+  assert.deepEqual(evidence.lines.map(line => line.number), [58, 270, 308]);
+  assert.equal(evidence.groups.length, 3);
+  const expanded = evidence.groups.flatMap(group => group.lines);
+  for (const number of [56, 58, 60, 268, 270, 272, 306, 308, 309, 311]) assert.ok(expanded.some(line => line.number === number));
+  assert.equal(new Set(expanded.map(line => line.number)).size, expanded.length);
+  assert.equal(evidence.readLines, 322);
+  assert.equal(evidence.matchedErrors, 4);
+  assert.equal(evidence.omittedGroups, 0);
+  assert.equal(logEvidence(lines.join("\n"), 1).lines[0].number, 308);
+});
+test("HTTP errors and timeouts match without an ERROR prefix, including ANSI color", () => {
+  const evidence = logEvidence("intro\n\u001b[31mreceived unexpected HTTP status: 503 Service Temporarily Unavailable\u001b[0m\nnext\nnext\nnext\nTLS handshake timeout\n[Pipeline] End of Pipeline\nERROR: script returned exit code 1\nFinished: FAILURE\n");
+  assert.equal(evidence.matchedErrors, 2);
+  assert.ok(evidence.groups.flatMap(group => group.lines).some(line => line.number === 2));
+  assert.ok(evidence.groups.flatMap(group => group.lines).some(line => line.number === 6));
+  assert.ok(!evidence.lines.some(line => /script returned/.test(line.text)));
+});
+test("expanded evidence bounds noisy groups and reports omissions while keeping first and final errors", () => {
+  const log = Array.from({length: 15}, (_, i) => `ERROR failure ${i}\na\nb\nc\nd\ne\nf`).join("\n");
+  const evidence = logEvidence(log, 3);
+  assert.equal(evidence.groups.length, 10);
+  assert.equal(evidence.omittedGroups, 5);
+  assert.equal(evidence.groups[0].lines[0].number, 1);
+  assert.ok(evidence.groups.at(-1).lines.some(line => line.text === "ERROR failure 14"));
+  assert.equal(evidence.lines.length, 3);
+  const wider = logEvidence(log, 10);
+  const expandedNumbers = new Set(wider.groups.flatMap(group => group.lines.map(line => line.number)));
+  assert.ok(wider.lines.every(line => expandedNumbers.has(line.number)), "every summary line must also have expanded context");
+});
+test("logs without specific errors retain a useful tail and disclose fallback", () => {
+  const evidence = logEvidence("ok\n[Pipeline] End of Pipeline\nERROR: script returned exit code 1\nFinished: FAILURE\n");
+  assert.equal(evidence.matchedErrors, 0);
+  assert.equal(evidence.groups.length, 1);
+  assert.equal(evidence.lines.at(-1).text, "Finished: FAILURE");
+  assert.equal(logEvidence("", 3).groups.length, 0);
+  const long = logEvidence(`ERROR ${"x".repeat(1200)}`, 3).groups[0].lines[0];
+  assert.equal(long.text.length, 1000);
+  assert.equal(long.shortened, true);
+});
 test("confirmation merges defaults and refuses secrets, unknown names and invalid choices", () => {
   const defs = [{name:"FLAG",type:"boolean",defaultValue:false}, {name:"ENV",type:"choice",choices:["dev","prod"],defaultValue:"dev"}, {name:"TOKEN",type:"password",sensitive:true,defaultValue:null}];
   const result = prepareParameters(defs, { ENV: "prod" });

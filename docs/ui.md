@@ -24,9 +24,9 @@
 
 `autoExpand:true` 是显式兼容选项，握手后最多请求一次；默认关闭。请求先检查 `availableDisplayModes`，拒绝、超时或不支持时保留内联内容。手动“查看证据”同样检测全屏支持，成功后才进入证据视图；不支持时提示通过 Jenkins 深链查看。
 
-全屏证据在同一文档展示阶段节点与连接线、带原始行号的日志片段、相对此前成功构建的变更。Pipeline REST API 只提供有序阶段列表，因此连接线表达接口顺序，**不声称还原并行 DAG**。403、404 与请求失败分别处理。变更汇总只覆盖最近 50 条构建记录内的成功基线至目标构建，去重已有提交；未找到基线时明确不可比较。没有变更记录不等于没有代码变化。
+全屏证据在同一文档展示阶段节点与连接线、带原始行号的日志片段、相对此前成功构建的变更。阶段节点保持单行，空间不足时在阶段容器内横向滚动，可聚焦后使用方向键；窄屏统一改为纵向连接，避免多行布局截断流程。Pipeline REST API 只提供有序阶段列表，因此连接线表达接口顺序，**不声称还原并行 DAG**。403、404 与请求失败分别处理。变更汇总只覆盖最近 50 条构建记录内的成功基线至目标构建，去重已有提交；未找到基线时明确不可比较。没有变更记录不等于没有代码变化。
 
-日志最多读取前 64 KiB，再按设置截取 1–10 行，保留空行计数与真实行号；单行显示上限 1000 字符并标注截短。只有宿主同时声明 `updateModelContext.text` 和 `openai/modelContext` 时才提供可移除附件按钮。选中行用 info 色淡底标记，通过 `ui/update-model-context` 携带 `openai/title` 加入输入框；接收宿主清空通知后取消选中。不支持时仍可复制带行号文本。
+内联日志使用简短摘要；全屏页按错误线索展示多段上下文，不沿用内联行数限制。通用 Jenkins 退出码不能覆盖前面的具体错误；片段之间明确显示省略行数，匹配不到具体错误时提示使用日志末尾。读取范围、分组数量和截短标记统一见[证据工具契约](configuration.md#confirmation-and-evidence-tools)。只有宿主同时声明 `updateModelContext.text` 和 `openai/modelContext` 时才提供可移除附件按钮。所有展开的上下文行均可引用；选中行用 info 色淡底标记，通过 `ui/update-model-context` 携带 `openai/title` 加入输入框；接收宿主清空通知后取消选中。不支持时仍可复制带行号文本。
 
 ## 数据与安全
 
@@ -45,5 +45,7 @@
 `pnpm test` 构建实际安装包后使用模拟 Jenkins HTTP/MCP 服务器测试。`pnpm ui:preview` 提供打包产物的模拟宿主：`?mode=card&scenario=confirmation|queue|running|running-no-stages|success|failed|choices|comparison`；`?mode=workspace` 是关注页。显式启用 `JENKINS_UI_PREVIEW_LIVE=1` 和专用配置文件才读取真实 Jenkins，预览白名单不允许触发构建。
 
 模拟宿主、真实 Jenkins 数据读取、Codex 原生宿主验证是三种独立证据；最新状态与限制见[目标兼容性](target-compatibility.md)。
+
+本机安装 Ego Lite 后，运行 `pnpm build && pnpm test:ui` 验证构建产物的日志摘要、展开上下文、日志引用与清除，以及 1280/640/375px 的阶段布局和键盘滚动。该命令自动启动仅监听回环地址的模拟预览，禁用真实 Jenkins 连接，并在通过后关闭预览与浏览器测试空间；截图保存在系统临时目录。
 
 协议：[UI guidelines](https://developers.openai.com/plugins/concepts/ui-guidelines)、[MCP Apps UI](https://developers.openai.com/plugins/build/chatgpt-ui)、[OpenAI MCP 扩展](https://github.com/openai/mcp-extensions/blob/main/docs/spec.md)。

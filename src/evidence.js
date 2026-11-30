@@ -2,10 +2,31 @@ export function logEvidence(log, limit = 3) {
   const lines = String(log ?? "").split(/\r?\n/);
   if (lines.at(-1) === "") lines.pop();
   const count = Math.max(1, Math.min(10, Number.isInteger(limit) ? limit : 3));
-  let match = lines.findLastIndex((line) => /\berror\b|\bfailed\b|\bexception\b|\bfatal\b|失败|错误/i.test(line) && !/^Finished: /i.test(line));
-  if (match < 0) match = lines.length - 1;
-  const start = Math.max(0, Math.min(match - Math.floor(count / 2), lines.length - count));
-  return { lines: lines.slice(start, start + count).map((text, i) => ({ number: start + i + 1, text: text.slice(0, 1000), shortened: text.length > 1000 })), readLines: lines.length };
+  const matches = [];
+  for (let i = 0; i < lines.length; i++) {
+    const text = lines[i].replace(/\x1b\[[0-?]*[ -/]*[@-~]/g, "");
+    if (/^\s*(?:\[Pipeline\]|\+\s|>\s*git\b|Timeout set to expire\b|Finished:|ERROR:\s*script returned (?:exit code|status)\b)/i.test(text)) continue;
+    if (/\b(?:error|failed|exception|fatal|unauthorized|denied|timeout)\b|\btimed out\b|\bHTTP(?:\s+status)?[: ]+[45]\d\d\b|失败|错误/i.test(text)) matches.push(i);
+  }
+  const ranges = [];
+  for (const anchor of matches.length ? matches : lines.length ? [lines.length - 1] : []) {
+    const start = Math.max(0, anchor - 2), end = Math.min(lines.length, anchor + 3);
+    const previous = ranges.at(-1);
+    if (previous && start <= previous.end) previous.end = end;
+    else ranges.push({ start, end, anchor });
+  }
+  const records = (start, end) => lines.slice(start, end).map((text, i) => ({ number: start + i + 1, text: text.slice(0, 1000), shortened: text.length > 1000 }));
+  // Keep the first and final failures when a noisy log exceeds the expanded-view budget.
+  const selected = ranges.length > 10 ? [...ranges.slice(0, 5), ...ranges.slice(-5)] : ranges;
+  let summary = [];
+  if (ranges.length === 1) {
+    const start = Math.max(0, Math.min(ranges[0].anchor - Math.floor(count / 2), lines.length - count));
+    summary = records(start, start + count);
+  } else if (ranges.length > 1) {
+    const anchors = selected.length > count ? [...selected.slice(0, count - 1), selected.at(-1)] : selected;
+    summary = anchors.map(({ anchor }) => records(anchor, anchor + 1)[0]);
+  }
+  return { lines: summary, groups: selected.map(({ start, end }) => ({ lines: records(start, end) })), readLines: lines.length, matchedErrors: matches.length, omittedGroups: ranges.length - selected.length };
 }
 
 export function prepareParameters(definitions, proposed = {}) {

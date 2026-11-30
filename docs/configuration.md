@@ -121,7 +121,18 @@ only the model can then call `triggerBuild` after user confirmation, subject to
 host safeguards. A hint alone cannot guarantee an approval dialog.
 
 `uiGetBuildEvidence({jobFullName, buildNumber?})` resolves one exact build before
-reading stages, bounded log excerpts and the last 50 build change sets. Results
-include original line numbers, truncation and unavailable-baseline indicators.
+reading stages, bounded log excerpts and the last 50 build change sets. `log.lines`
+is the compact summary, bounded by `evidenceLines`; `log.groups` is the expanded
+evidence and does not inherit that summary limit. Specific error matches exclude
+Jenkins Pipeline markers, shell/Git command echoes, timeout setup messages, final
+results and generic script exit-code summaries.
+Each expanded group includes two context lines on either side; overlapping or
+adjacent groups merge. At most ten groups are returned, retaining the first five
+and last five when necessary; `omittedGroups` reports the rest. Summaries retain
+the first and final error groups when their line budget is smaller than the group
+count. With no specific match, the log tail is used and `matchedErrors` is zero.
+Original line numbers and blank lines are preserved; each displayed line is
+limited to 1000 characters with a `shortened` marker. Results also include read
+truncation and unavailable-baseline indicators.
 Card results keep display data under `_meta.card` and model-needed facts under
 `structuredContent`. Both are sanitized. No card calls `triggerBuild` directly.

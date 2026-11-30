@@ -1,4 +1,5 @@
 import { AppBridge, PostMessageTransport } from "@modelcontextprotocol/ext-apps/app-bridge";
+import { logEvidence } from "../src/evidence.js";
 
 const query = new URLSearchParams(location.search);
 const mode = query.get("mode") || "workspace";
@@ -59,7 +60,19 @@ bridge.oncalltool = async ({ name, arguments: args }) => {
     return response.json();
   }
   if (name === "uiGetWatchedJobs") return reply({ jobs: jobs.map((job)=>({jobFullName:job.fullName,url:`https://jenkins.example.com/job/${job.name}/`,build:buildFor(job.fullName)})) });
-  if (name === "uiGetBuildEvidence") return reply({ build: scenarioBuild(), stages: { available: true, stages: [{name:"检出",status:"SUCCESS",durationMillis:6000},{name:"构建",status:"SUCCESS",durationMillis:70000},{name:"部署",status:"FAILED",durationMillis:42000}] }, log: { lines: [{number:109,text:"Readiness probe: GET /healthz → 404"},{number:110,text:"ERROR: Readiness probe failed"},{number:111,text:"ERROR: pod checkout-api not ready"}], readLines: 1204, truncated: false }, changes: { available:true,baselineBuildNumber:283,commits:[{commitId:"9f3c2ab",msg:"health: move readiness to /health",author:"Alex"}] } });
+  if (name === "uiGetBuildEvidence") {
+    const lines = Array.from({ length: 322 }, (_, i) => `Build output ${i + 1}`);
+    lines[5] = " > git rev-parse --is-inside-work-tree # timeout=10";
+    lines[7] = "Timeout set to expire in 5 min";
+    lines[57] = "Error response from daemon: registry login failed with status: 503 Service Unavailable";
+    lines[269] = "unauthorized: unauthorized to access repository, action: push";
+    lines[307] = 'level=fatal msg="Release API returned 503 Service Unavailable"';
+    lines[308] = lines[307];
+    lines[319] = "[Pipeline] End of Pipeline";
+    lines[320] = "ERROR: script returned exit code 1";
+    lines[321] = "Finished: FAILURE";
+    return reply({ build: scenarioBuild(), stages: { available: true, stages: ["Declarative: Checkout SCM", "Package App", "Docker Build and Push App", "Helm Upload App", "Rancher Update App"].map((name, i) => ({name,status:i === 4 ? "FAILED" : "SUCCESS",durationMillis:1000})) }, log: { ...logEvidence(lines.join("\n")), truncated: false }, changes: { available:true,baselineBuildNumber:283,commits:[{commitId:"9f3c2ab",msg:"health: move readiness to /health",author:"Alex"}] } });
+  }
   if (name === "uiListJobs") return reply({ jobs });
   if (name === "uiGetJob") return reply({ jobs, lastBuild: buildFor(args.jobFullName) });
   if (name === "uiGetJobParameters") return reply({ jobFullName: args.jobFullName, parameters: [

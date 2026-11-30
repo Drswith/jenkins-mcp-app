@@ -1,6 +1,6 @@
 {
   "name": "jenkins-codex-plugin",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "private": true,
   "type": "module",
   "packageManager": "pnpm@12.4.1",
@@ -11,6 +11,7 @@
     "build": "node scripts/build.mjs",
     "start": "node release/jenkins/dist/server.mjs",
     "test": "pnpm build && node --test",
+    "test:ui": "node scripts/check-evidence-ui.mjs",
     "test:local": "node scripts/local-jenkins-smoke.mjs",
     "test:local:scm": "node scripts/local-jenkins-smoke.mjs --scm",
     "prototype": "vite prototype --host 127.0.0.1",
